@@ -6,7 +6,6 @@ import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 
 const nav = [
-  { href: "/agents", label: "Agent 管理" },
   { href: "/users", label: "用户管理" },
   { href: "/app-keys", label: "AppKey 管理" },
   { href: "/model-providers", label: "模型提供方" },

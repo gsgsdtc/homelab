@@ -1,11 +1,3 @@
-import {
-  isAgentChatMessageResponse,
-  type AgentChatEligibility,
-  type AgentChatMessageRequest,
-  type AgentChatMessageResponse,
-  type AgentChatSession,
-} from "./agent-chat";
-
 export type UserRole = "USER" | "ADMIN";
 
 export interface PublicUser {
@@ -34,40 +26,6 @@ export interface AppIdentity {
   name: string;
   agentName: string | null;
   scopes: string[];
-}
-
-export type AgentStatus = "initializing" | "ready" | "init_failed";
-export type AgentGitStatus = "available" | "unavailable" | "dirty" | "clean";
-export type AgentSoulFileStatus = "loaded" | "missing" | "error";
-
-export interface AgentInitError {
-  code?: string;
-  message: string;
-}
-
-export interface Agent {
-  id: string;
-  name: string;
-  status: AgentStatus;
-  workspacePath: string | null;
-  workspaceName: string | null;
-  initError: AgentInitError | null;
-  gitStatus: AgentGitStatus;
-  modelProvider?: string | null;
-  modelSecretRef?: string | null;
-  soul?: string | null;
-  soulFileStatus?: AgentSoulFileStatus;
-  soulFileError?: string;
-  createdAt?: string;
-  updatedAt?: string;
-}
-
-export interface AgentMutationPayload {
-  name?: string;
-  slug?: string;
-  modelProvider?: string;
-  modelSecretRef?: string;
-  soul?: string;
 }
 
 export type ModelProviderType = "OPENAI_COMPATIBLE";
@@ -318,80 +276,6 @@ export class AdminApiClient {
         "X-App-Key": appKey,
       },
     });
-  }
-
-  listAgents() {
-    return this.request<Agent[]>("/agents");
-  }
-
-  getAgent(id: string) {
-    return this.request<Agent>(`/agents/${id}`);
-  }
-
-  createAgent(
-    payload: Required<Pick<AgentMutationPayload, "name">> &
-      AgentMutationPayload,
-  ) {
-    return this.request<Agent>("/agents", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    });
-  }
-
-  updateAgent(id: string, payload: AgentMutationPayload) {
-    return this.request<Agent>(`/agents/${id}`, {
-      method: "PATCH",
-      body: JSON.stringify(payload),
-    });
-  }
-
-  saveAgentSoul(id: string, soul: string) {
-    return this.request<Agent>(`/agents/${id}/soul`, {
-      method: "PATCH",
-      body: JSON.stringify({ soul }),
-    });
-  }
-
-  retryAgentInitialization(id: string) {
-    return this.request<Agent>(`/agents/${id}/retry-initialization`, {
-      method: "POST",
-    });
-  }
-
-  getAgentChatEligibility(agentId: string) {
-    return this.request<AgentChatEligibility>(
-      `/agents/${agentId}/chat/eligibility`,
-    );
-  }
-
-  createAgentChatSession(agentId: string) {
-    return this.request<AgentChatSession>(`/agents/${agentId}/chat/sessions`, {
-      method: "POST",
-    });
-  }
-
-  async sendAgentChatMessage(
-    agentId: string,
-    sessionId: string,
-    payload: AgentChatMessageRequest,
-  ): Promise<AgentChatMessageResponse> {
-    try {
-      return await this.request<AgentChatMessageResponse>(
-        `/agents/${agentId}/chat/sessions/${sessionId}/messages`,
-        {
-          method: "POST",
-          body: JSON.stringify(payload),
-        },
-      );
-    } catch (error) {
-      if (
-        error instanceof ApiError &&
-        isAgentChatMessageResponse(error.details)
-      ) {
-        return error.details;
-      }
-      throw error;
-    }
   }
 
   private async request<T>(
