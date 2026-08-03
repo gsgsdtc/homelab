@@ -1,8 +1,6 @@
 import { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
-import { AgentSkillsService } from "../src/modules/agents/agent-skills.service";
-import { RuntimeReloadClient } from "../src/modules/agents/runtime-reload-client.service";
-import { SkillPackageValidator } from "../src/modules/agents/skill-package-validator.service";
+import { ModelProvidersService } from "../src/modules/model-providers/model-providers.service";
 import { PrismaService } from "../src/modules/prisma/prisma.service";
 
 describe("AppModule", () => {
@@ -26,9 +24,7 @@ describe("AppModule", () => {
     await app?.close();
   });
 
-  it("starts with the agent skills providers resolved by Nest", () => {
-    expect(app.get(AgentSkillsService)).toBeInstanceOf(AgentSkillsService);
-    expect(app.get(SkillPackageValidator)).toBeInstanceOf(SkillPackageValidator);
-    expect(app.get(RuntimeReloadClient)).toBeInstanceOf(RuntimeReloadClient);
+  it("starts with the model providers service resolved by Nest", () => {
+    expect(app.get(ModelProvidersService)).toBeInstanceOf(ModelProvidersService);
   });
 });
