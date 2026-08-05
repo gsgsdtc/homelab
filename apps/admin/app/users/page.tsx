@@ -1,11 +1,34 @@
 "use client";
 
 import type { PublicUser, UserRole } from "@homelab/views";
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import {
+  Alert,
+  Button,
+  Empty,
+  Form,
+  Input,
+  Modal,
+  Pagination,
+  Select,
+  Space,
+  Switch,
+  Table,
+  Tag,
+  type TableColumnsType,
+} from "antd";
 import { AuthShell } from "../components/auth-shell";
+import { PageHeading } from "../components/page-heading";
 import { api } from "../lib/api";
 
 const pageSize = 10;
+
+type UserPayload = {
+  username: string;
+  password?: string;
+  role: UserRole;
+  isActive: boolean;
+};
 
 export default function UsersPage() {
   const [users, setUsers] = useState<PublicUser[]>([]);
@@ -16,7 +39,6 @@ export default function UsersPage() {
   const [error, setError] = useState("");
   const [editing, setEditing] = useState<PublicUser | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
-  const pageCount = Math.max(1, Math.ceil(total / pageSize));
 
   async function load(nextPage = page, q = query) {
     setLoading(true);
@@ -27,7 +49,7 @@ export default function UsersPage() {
       setTotal(result.total);
       setPage(result.page);
     } catch {
-      setError("用户列表加载失败");
+      setError("用户列表加载失败，请稍后重试");
     } finally {
       setLoading(false);
     }
@@ -37,164 +59,201 @@ export default function UsersPage() {
     void load(1, "");
   }, []);
 
-  const emptyText = useMemo(() => (query ? "没有匹配的用户" : "暂无用户"), [query]);
+  async function runAction(action: () => Promise<unknown>) {
+    setError("");
+    try {
+      await action();
+      await load();
+    } catch {
+      setError("操作失败，请稍后重试");
+    }
+  }
+
+  const emptyText = useMemo(
+    () => (query ? "没有匹配的用户" : "暂无用户"),
+    [query],
+  );
+
+  const columns: TableColumnsType<PublicUser> = [
+    { dataIndex: "username", key: "username", title: "用户名" },
+    { dataIndex: "role", key: "role", title: "角色", width: 108 },
+    {
+      dataIndex: "isActive",
+      key: "isActive",
+      title: "状态",
+      width: 100,
+      render: (isActive: boolean) => (
+        <Tag color={isActive ? "green" : "default"}>
+          {isActive ? "启用" : "禁用"}
+        </Tag>
+      ),
+    },
+    {
+      dataIndex: "createdAt",
+      key: "createdAt",
+      title: "创建时间",
+      width: 176,
+      render: formatDate,
+    },
+    {
+      key: "actions",
+      title: "操作",
+      width: 256,
+      render: (_, user) => (
+        <Space className="table-actions" size={0} wrap>
+          <Button onClick={() => setEditing(user)} type="link">
+            编辑
+          </Button>
+          <Button
+            onClick={() =>
+              void runAction(() =>
+                api.updateUser(user.id, { isActive: !user.isActive }),
+              )
+            }
+            type="link"
+          >
+            {user.isActive ? "禁用" : "启用"}
+          </Button>
+          <Button
+            onClick={() => {
+              const password = window.prompt("输入新密码，至少 8 位");
+              if (password) {
+                void runAction(() => api.resetPassword(user.id, password));
+              }
+            }}
+            type="link"
+          >
+            重置密码
+          </Button>
+          <Button
+            danger
+            onClick={() => {
+              Modal.confirm({
+                cancelText: "取消",
+                content: `删除用户 ${user.username} 后无法恢复。`,
+                okText: "删除",
+                okType: "danger",
+                title: "确认删除用户",
+                onOk: () => runAction(() => api.deleteUser(user.id)),
+              });
+            }}
+            type="link"
+          >
+            删除
+          </Button>
+        </Space>
+      ),
+    },
+  ];
 
   return (
     <AuthShell>
-      <section className="page-header">
-        <div>
-          <p className="eyebrow">Users</p>
-          <h2>用户管理</h2>
-        </div>
-        <button onClick={() => setCreateOpen(true)} type="button">
-          新增用户
-        </button>
-      </section>
+      <PageHeading
+        description="维护后台登录账号、角色与账号状态。"
+        extra={
+          <Button onClick={() => setCreateOpen(true)} type="primary">
+            新增用户
+          </Button>
+        }
+        title="用户管理"
+      />
 
-      <form
-        className="toolbar"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void load(1, query);
-        }}
+      <Form
+        className="page-actions"
+        layout="inline"
+        onFinish={() => void load(1, query)}
       >
-        <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索用户名" />
-        <button type="submit">查询</button>
-      </form>
+        <Form.Item label="用户名">
+          <Input
+            allowClear
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="搜索用户名"
+            value={query}
+          />
+        </Form.Item>
+        <Form.Item>
+          <Button htmlType="submit">查询</Button>
+        </Form.Item>
+      </Form>
 
-      {error ? <div className="notice error">{error}</div> : null}
-      {loading ? <div className="notice">加载中...</div> : null}
-
-      {!loading && users.length === 0 ? <div className="empty-state">{emptyText}</div> : null}
-      {!loading && users.length > 0 ? (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>用户名</th>
-                <th>角色</th>
-                <th>状态</th>
-                <th>创建时间</th>
-                <th>操作</th>
-              </tr>
-            </thead>
-            <tbody>
-              {users.map((user) => (
-                <tr key={user.id}>
-                  <td data-label="用户名">{user.username}</td>
-                  <td data-label="角色">{user.role}</td>
-                  <td data-label="状态">
-                    <span className={user.isActive ? "status on" : "status off"}>
-                      {user.isActive ? "启用" : "禁用"}
-                    </span>
-                  </td>
-                  <td data-label="创建时间">{formatDate(user.createdAt)}</td>
-                  <td className="actions" data-label="操作">
-                    <button onClick={() => setEditing(user)} type="button">
-                      编辑
-                    </button>
-                    <button
-                      onClick={async () => {
-                        await api.updateUser(user.id, { isActive: !user.isActive });
-                        await load();
-                      }}
-                      type="button"
-                    >
-                      {user.isActive ? "禁用" : "启用"}
-                    </button>
-                    <button
-                      onClick={async () => {
-                        const password = window.prompt("输入新密码，至少 8 位");
-                        if (password) {
-                          await api.resetPassword(user.id, password);
-                        }
-                      }}
-                      type="button"
-                    >
-                      重置密码
-                    </button>
-                    <button
-                      className="danger"
-                      onClick={async () => {
-                        if (window.confirm(`删除用户 ${user.username}？`)) {
-                          await api.deleteUser(user.id);
-                          await load();
-                        }
-                      }}
-                      type="button"
-                    >
-                      删除
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+      {error ? (
+        <Alert className="page-actions" title={error} showIcon type="error" />
       ) : null}
 
-      <div className="pagination">
-        <button disabled={page <= 1} onClick={() => load(page - 1)} type="button">
-          上一页
-        </button>
-        <span>
-          {page} / {pageCount}
-        </span>
-        <button disabled={page >= pageCount} onClick={() => load(page + 1)} type="button">
-          下一页
-        </button>
-      </div>
-
-      {createOpen ? (
-        <UserDialog
-          title="新增用户"
-          onClose={() => setCreateOpen(false)}
-          onSubmit={async (payload) => {
-            await api.createUser({ ...payload, password: payload.password || "" });
-            setCreateOpen(false);
-            await load(1);
-          }}
+      {loading || users.length > 0 ? (
+        <Table
+          className="admin-table"
+          columns={columns}
+          dataSource={users}
+          loading={loading}
+          pagination={false}
+          rowKey="id"
+          scroll={{ x: 900 }}
         />
-      ) : null}
-      {editing ? (
-        <UserDialog
-          title="编辑用户"
-          user={editing}
-          onClose={() => setEditing(null)}
-          onSubmit={async (payload) => {
+      ) : (
+        <Empty description={emptyText} />
+      )}
+
+      <Pagination
+        className="page-actions"
+        current={page}
+        hideOnSinglePage
+        onChange={(nextPage) => void load(nextPage)}
+        pageSize={pageSize}
+        showSizeChanger={false}
+        style={{ marginTop: 16 }}
+        total={total}
+      />
+
+      <UserDialog
+        key={editing?.id ?? "create"}
+        onClose={() => {
+          setCreateOpen(false);
+          setEditing(null);
+        }}
+        onSubmit={async (payload) => {
+          if (editing) {
             await api.updateUser(editing.id, {
               username: payload.username,
               role: payload.role,
-              isActive: payload.isActive
+              isActive: payload.isActive,
             });
-            setEditing(null);
-            await load();
-          }}
-        />
-      ) : null}
+          } else {
+            await api.createUser({
+              ...payload,
+              password: payload.password ?? "",
+            });
+          }
+          setCreateOpen(false);
+          setEditing(null);
+          await load(1);
+        }}
+        open={createOpen || Boolean(editing)}
+        user={editing ?? undefined}
+      />
     </AuthShell>
   );
 }
 
 function UserDialog({
-  title,
+  open,
   user,
   onClose,
-  onSubmit
+  onSubmit,
 }: {
-  title: string;
+  open: boolean;
   user?: PublicUser;
   onClose: () => void;
-  onSubmit: (payload: { username: string; password?: string; role: UserRole; isActive: boolean }) => Promise<void>;
+  onSubmit: (payload: UserPayload) => Promise<void>;
 }) {
   const [username, setUsername] = useState(user?.username ?? "");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<UserRole>(user?.role ?? "USER");
   const [isActive, setIsActive] = useState(user?.isActive ?? true);
   const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function submit() {
     setError("");
     if (username.trim().length < 3) {
       setError("用户名至少 3 位");
@@ -204,47 +263,67 @@ function UserDialog({
       setError("初始密码至少 8 位");
       return;
     }
+
+    setSaving(true);
     try {
       await onSubmit({ username: username.trim(), password, role, isActive });
     } catch {
       setError("保存失败，请重试");
+    } finally {
+      setSaving(false);
     }
   }
 
   return (
-    <div className="modal-backdrop">
-      <form className="modal" onSubmit={submit}>
-        <h3>{title}</h3>
-        <label>
-          用户名
-          <input value={username} onChange={(event) => setUsername(event.target.value)} />
-        </label>
+    <Modal
+      cancelText="取消"
+      confirmLoading={saving}
+      okText="保存"
+      onCancel={onClose}
+      onOk={() => void submit()}
+      open={open}
+      title={user ? "编辑用户" : "新增用户"}
+    >
+      <Form layout="vertical" requiredMark={false}>
+        <Form.Item label="用户名">
+          <Input
+            aria-label="用户名"
+            onChange={(event) => setUsername(event.target.value)}
+            value={username}
+          />
+        </Form.Item>
         {!user ? (
-          <label>
-            初始密码
-            <input value={password} onChange={(event) => setPassword(event.target.value)} type="password" />
-          </label>
+          <Form.Item label="初始密码">
+            <Input.Password
+              aria-label="初始密码"
+              onChange={(event) => setPassword(event.target.value)}
+              value={password}
+            />
+          </Form.Item>
         ) : null}
-        <label>
-          角色
-          <select value={role} onChange={(event) => setRole(event.target.value as UserRole)}>
-            <option value="USER">USER</option>
-            <option value="ADMIN">ADMIN</option>
-          </select>
-        </label>
-        <label className="check-row">
-          <input checked={isActive} onChange={(event) => setIsActive(event.target.checked)} type="checkbox" />
-          启用账号
-        </label>
-        {error ? <p className="error-text">{error}</p> : null}
-        <div className="modal-actions">
-          <button type="button" onClick={onClose}>
-            取消
-          </button>
-          <button type="submit">保存</button>
-        </div>
-      </form>
-    </div>
+        <Form.Item label="角色">
+          <Select
+            aria-label="角色"
+            onChange={(value: UserRole) => setRole(value)}
+            options={[
+              { label: "USER", value: "USER" },
+              { label: "ADMIN", value: "ADMIN" },
+            ]}
+            value={role}
+          />
+        </Form.Item>
+        <Form.Item label="账号状态">
+          <Switch
+            aria-label="账号状态"
+            checked={isActive}
+            checkedChildren="启用"
+            onChange={setIsActive}
+            unCheckedChildren="禁用"
+          />
+        </Form.Item>
+      </Form>
+      {error ? <Alert title={error} showIcon type="error" /> : null}
+    </Modal>
   );
 }
 

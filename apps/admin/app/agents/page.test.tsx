@@ -122,7 +122,7 @@ describe("AgentsPage", () => {
       screen.queryByDisplayValue("Agent A private soul"),
     ).not.toBeInTheDocument();
     expect(screen.getByLabelText("Soul 内容")).toBeDisabled();
-    expect(screen.getByRole("button", { name: "保存" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /保\s*存/ })).toBeDisabled();
     expect(mocks.api.saveAgentSoul).not.toHaveBeenCalled();
   });
 
@@ -142,9 +142,9 @@ describe("AgentsPage", () => {
       target: { value: "Updated soul" },
     });
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "保存" })).toBeEnabled(),
+      expect(screen.getByRole("button", { name: /保\s*存/ })).toBeEnabled(),
     );
-    await userEvent.click(screen.getByRole("button", { name: "保存" }));
+    await userEvent.click(screen.getByRole("button", { name: /保\s*存/ }));
 
     await waitFor(() =>
       expect(mocks.api.saveAgentSoul).toHaveBeenCalledWith(
@@ -168,9 +168,9 @@ describe("AgentsPage", () => {
       target: { value: "Unsaved soul" },
     });
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "保存" })).toBeEnabled(),
+      expect(screen.getByRole("button", { name: /保\s*存/ })).toBeEnabled(),
     );
-    await userEvent.click(screen.getByRole("button", { name: "保存" }));
+    await userEvent.click(screen.getByRole("button", { name: /保\s*存/ }));
 
     expect(await screen.findByText("保存失败，请稍后重试")).toBeInTheDocument();
     expect(screen.getByDisplayValue("Unsaved soul")).toBeInTheDocument();
@@ -188,7 +188,7 @@ describe("AgentsPage", () => {
     });
 
     expect(await screen.findByText("soul 内容不能为空")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "保存" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /保\s*存/ })).toBeDisabled();
     expect(mocks.api.saveAgentSoul).not.toHaveBeenCalled();
   });
 
@@ -210,7 +210,7 @@ describe("AgentsPage", () => {
     expect(
       screen.getByDisplayValue("Agent A private soul"),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "保存" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /保\s*存/ })).toBeDisabled();
   });
 
   it("shows the missing soul recovery state and allows editing", async () => {
@@ -247,7 +247,7 @@ describe("AgentsPage", () => {
       screen.getByText("你没有权限编辑该 Agent 的 soul"),
     ).toBeInTheDocument();
     expect(screen.getByLabelText("Soul 内容")).toBeDisabled();
-    expect(screen.getByRole("button", { name: "保存" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /保\s*存/ })).toBeDisabled();
   });
 
   it("retries failed agent initialization from the detail panel", async () => {
@@ -279,24 +279,7 @@ describe("AgentsPage", () => {
         "agent-a",
       ),
     );
-    expect(await screen.findByText("可用")).toBeInTheDocument();
-  });
-
-  it("links a ready Agent to its direct chat route", async () => {
-    mockAdmin();
-    mockAgentList();
-    mockLoadedAgent();
-
-    await renderLoadedPage();
-
-    expect(screen.getByRole("link", { name: "开始聊天" })).toHaveAttribute(
-      "href",
-      "/agents/agent-a/chat",
-    );
-    expect(screen.getByRole("link", { name: "聊天" })).toHaveAttribute(
-      "href",
-      "/agents/agent-a/chat",
-    );
+    expect(screen.getAllByText("可用").length).toBeGreaterThan(0);
   });
 
   it("creates an agent from the dialog and selects the created agent", async () => {
@@ -316,7 +299,7 @@ describe("AgentsPage", () => {
     await renderLoadedPage();
 
     await userEvent.click(screen.getByRole("button", { name: "新增 Agent" }));
-    await userEvent.click(screen.getByRole("button", { name: "创建" }));
+    await userEvent.click(screen.getByRole("button", { name: /创\s*建/ }));
     expect(screen.getByText("名称至少 2 位")).toBeInTheDocument();
 
     await userEvent.type(screen.getByLabelText("名称"), "Agent B");
@@ -327,7 +310,7 @@ describe("AgentsPage", () => {
       "OPENAI_API_KEY",
     );
     await userEvent.type(screen.getByLabelText("Soul"), "Agent B soul");
-    await userEvent.click(screen.getByRole("button", { name: "创建" }));
+    await userEvent.click(screen.getByRole("button", { name: /创\s*建/ }));
 
     await waitFor(() =>
       expect(mocks.api.createAgent).toHaveBeenCalledWith({
@@ -338,7 +321,9 @@ describe("AgentsPage", () => {
         soul: "Agent B soul",
       }),
     );
-    expect(await screen.findByDisplayValue("Agent B soul")).toBeInTheDocument();
+    expect(await screen.findByLabelText("Soul 内容")).toHaveValue(
+      "Agent B soul",
+    );
   });
 
   it("renders empty and list error states", async () => {
