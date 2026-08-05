@@ -74,6 +74,18 @@ body {
   gap: 8px;
 }
 
+.navigation-toggle {
+  display: none;
+}
+
+.navigation-drawer .ant-drawer-body {
+  padding: 12px;
+}
+
+.navigation-drawer .ant-menu {
+  border-inline-end: 0;
+}
+
 .admin-content {
   min-width: 0;
   padding: 28px 32px 40px;
@@ -180,8 +192,30 @@ body {
 }
 
 @media (max-width: 991px) {
+  .admin-sider {
+    display: none;
+  }
+
   .admin-header {
+    gap: 12px;
     padding-inline: 20px;
+  }
+
+  .navigation-toggle {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+  }
+
+  .admin-header .ant-breadcrumb {
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  .account-menu {
+    flex: 0 0 auto;
   }
 
   .admin-content {
@@ -195,14 +229,22 @@ body {
 
 @media (max-width: 575px) {
   .admin-header {
+    gap: 4px;
     height: 56px;
     padding-inline: 16px;
   }
 
+  .navigation-toggle {
+    padding-inline: 6px;
+  }
+
   .admin-header .ant-breadcrumb {
-    max-width: 55%;
-    overflow: hidden;
-    white-space: nowrap;
+    max-width: none;
+  }
+
+  .account-menu {
+    gap: 4px;
+    padding-inline: 4px;
   }
 
   .admin-content {
