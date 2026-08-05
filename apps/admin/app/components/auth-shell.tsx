@@ -1,16 +1,41 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import {
+  Avatar,
+  Breadcrumb,
+  Button,
+  Dropdown,
+  Flex,
+  Layout,
+  Menu,
+  Spin,
+  Typography,
+  type MenuProps,
+} from "antd";
+import {
+  adminNavigation,
+  getNavigationItem,
+  type AdminNavigationItem,
+} from "./admin-navigation";
 import { api } from "../lib/api";
 
-const nav = [
-  { href: "/agents", label: "Agent 管理" },
-  { href: "/users", label: "用户管理" },
-  { href: "/app-keys", label: "AppKey 管理" },
-  { href: "/model-providers", label: "模型提供方" },
-];
+const { Content, Header, Sider } = Layout;
+
+function toMenuItems(
+  items: readonly AdminNavigationItem[],
+): NonNullable<MenuProps["items"]> {
+  return items.map((item) =>
+    item.children
+      ? {
+          key: item.key,
+          label: item.label,
+          children: toMenuItems(item.children),
+        }
+      : { key: item.key, label: item.label },
+  );
+}
 
 export function AuthShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -36,43 +61,77 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
   }, [router]);
 
   if (status === "checking") {
-    return <main className="center-state">正在校验登录态...</main>;
+    return (
+      <main className="center-state">
+        <Spin size="large" tip="正在校验登录态..." />
+      </main>
+    );
   }
 
   if (status === "denied") {
-    return <main className="center-state">请先登录</main>;
+    return (
+      <main className="center-state">
+        <Typography.Text type="secondary">正在跳转至登录页...</Typography.Text>
+      </main>
+    );
   }
 
+  const current = getNavigationItem(pathname);
+
   return (
-    <div className="shell">
-      <aside className="sidebar">
-        <div>
-          <p className="eyebrow">Homelab</p>
-          <h1>管理后台</h1>
-        </div>
-        <nav>
-          {nav.map((item) => (
-            <Link
-              key={item.href}
-              className={pathname === item.href ? "active" : ""}
-              href={item.href}
-            >
-              {item.label}
-            </Link>
-          ))}
-        </nav>
-        <button
-          className="ghost-button"
-          type="button"
-          onClick={() => {
-            api.logout();
-            router.replace("/login");
-          }}
-        >
-          退出登录
-        </button>
-      </aside>
-      <main className="content">{children}</main>
-    </div>
+    <Layout className="admin-shell">
+      <Sider
+        breakpoint="lg"
+        className="admin-sider"
+        collapsible
+        collapsedWidth={64}
+        width={248}
+      >
+        <Flex className="admin-brand" vertical>
+          <Typography.Text className="admin-brand-kicker">
+            HOMELAB
+          </Typography.Text>
+          <Typography.Title level={4}>管理后台</Typography.Title>
+        </Flex>
+        <Menu
+          defaultOpenKeys={["system-management"]}
+          items={toMenuItems(adminNavigation)}
+          mode="inline"
+          onClick={({ key }) => router.push(key)}
+          selectedKeys={[pathname]}
+        />
+      </Sider>
+      <Layout>
+        <Header className="admin-header">
+          <Breadcrumb
+            items={[
+              { title: current?.section.label ?? "系统管理" },
+              { title: current?.item.label ?? "管理后台" },
+            ]}
+          />
+          <Dropdown
+            menu={{
+              items: [
+                {
+                  key: "logout",
+                  label: "退出登录",
+                  onClick: () => {
+                    api.logout();
+                    router.replace("/login");
+                  },
+                },
+              ],
+            }}
+            trigger={["click"]}
+          >
+            <Button className="account-menu" type="text">
+              <Avatar size="small">H</Avatar>
+              管理员
+            </Button>
+          </Dropdown>
+        </Header>
+        <Content className="admin-content">{children}</Content>
+      </Layout>
+    </Layout>
   );
 }

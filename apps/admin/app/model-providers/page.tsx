@@ -1,8 +1,22 @@
 "use client";
 
 import type { ModelProvider, ModelProviderPayload } from "@homelab/views";
-import { FormEvent, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import {
+  Alert,
+  Button,
+  Empty,
+  Form,
+  Input,
+  Modal,
+  Space,
+  Switch,
+  Table,
+  Tag,
+  type TableColumnsType,
+} from "antd";
 import { AuthShell } from "../components/auth-shell";
+import { PageHeading } from "../components/page-heading";
 import { api } from "../lib/api";
 
 const providerTypeLabel = "OpenAI-compatible";
@@ -23,7 +37,7 @@ export default function ModelProvidersPage() {
     try {
       setItems(await api.listModelProviders());
     } catch {
-      setError("模型提供方列表加载失败");
+      setError("模型提供方列表加载失败，请稍后重试");
     } finally {
       setLoading(false);
     }
@@ -33,164 +47,190 @@ export default function ModelProvidersPage() {
     void load();
   }, []);
 
-  async function runRowAction(provider: ModelProvider, action: () => Promise<void>) {
+  async function runRowAction(
+    provider: ModelProvider,
+    action: () => Promise<unknown>,
+  ) {
     setBusyId(provider.id);
     setError("");
     try {
       await action();
       await load();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "操作失败，请重试");
+      setError(
+        caught instanceof Error ? caught.message : "操作失败，请稍后重试",
+      );
     } finally {
       setBusyId("");
     }
   }
 
+  const columns: TableColumnsType<ModelProvider> = [
+    { dataIndex: "name", key: "name", title: "名称" },
+    {
+      dataIndex: "type",
+      key: "type",
+      title: "类型",
+      width: 150,
+      render: formatProviderType,
+    },
+    { dataIndex: "baseUrl", key: "baseUrl", title: "Base URL", width: 240 },
+    {
+      dataIndex: "defaultModel",
+      key: "defaultModel",
+      title: "默认模型",
+      width: 160,
+    },
+    {
+      dataIndex: "hasApiKey",
+      key: "hasApiKey",
+      title: "API Key",
+      width: 140,
+      render: (hasApiKey: boolean) => (hasApiKey ? "已配置" : "未配置"),
+    },
+    {
+      dataIndex: "isActive",
+      key: "isActive",
+      title: "状态",
+      width: 90,
+      render: (isActive: boolean) => (
+        <Tag color={isActive ? "green" : "default"}>
+          {isActive ? "启用" : "禁用"}
+        </Tag>
+      ),
+    },
+    {
+      dataIndex: "isDefault",
+      key: "isDefault",
+      title: "默认",
+      width: 86,
+      render: (isDefault: boolean) => (
+        <Tag color={isDefault ? "cyan" : "default"}>
+          {isDefault ? "是" : "否"}
+        </Tag>
+      ),
+    },
+    {
+      key: "actions",
+      title: "操作",
+      width: 252,
+      render: (_, provider) => (
+        <Space className="table-actions" size={0} wrap>
+          <Button onClick={() => setEditing(provider)} type="link">
+            编辑
+          </Button>
+          <Button
+            disabled={
+              !provider.isActive || provider.isDefault || busyId === provider.id
+            }
+            onClick={() =>
+              void runRowAction(provider, () =>
+                api.setDefaultModelProvider(provider.id),
+              )
+            }
+            type="link"
+          >
+            设为默认
+          </Button>
+          <Button
+            disabled={provider.isDefault || busyId === provider.id}
+            onClick={() =>
+              void runRowAction(provider, () =>
+                provider.isActive
+                  ? api.disableModelProvider(provider.id)
+                  : api.enableModelProvider(provider.id),
+              )
+            }
+            type="link"
+          >
+            {provider.isActive ? "禁用" : "启用"}
+          </Button>
+        </Space>
+      ),
+    },
+  ];
+
   return (
     <AuthShell>
-      <section className="page-header">
-        <div>
-          <p className="eyebrow">Model Providers</p>
-          <h2>模型提供方</h2>
-        </div>
-        <button onClick={() => setCreateOpen(true)} type="button">
-          新增 Provider
-        </button>
-      </section>
-
-      {error ? <div className="notice error">{error}</div> : null}
-      {loading ? <div className="notice">加载中...</div> : null}
-      {!loading && items.length === 0 ? (
-        <div className="empty-state empty-action">
-          <div>
-            <strong>暂无模型提供方</strong>
-            <p>新增 OpenAI-compatible Provider 后可设置全局默认模型服务。</p>
-          </div>
-          <button onClick={() => setCreateOpen(true)} type="button">
+      <PageHeading
+        description="维护模型服务连接、默认模型和启用状态。"
+        extra={
+          <Button onClick={() => setCreateOpen(true)} type="primary">
             新增 Provider
-          </button>
-        </div>
-      ) : null}
-      {!loading && items.length > 0 ? (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>名称</th>
-                <th>类型</th>
-                <th>Base URL</th>
-                <th>默认模型</th>
-                <th>API Key</th>
-                <th>状态</th>
-                <th>默认</th>
-                <th>操作</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((provider) => (
-                <tr key={provider.id}>
-                  <td data-label="名称">{provider.name}</td>
-                  <td data-label="类型">{formatProviderType(provider.type)}</td>
-                  <td data-label="Base URL">{provider.baseUrl}</td>
-                  <td data-label="默认模型">{provider.defaultModel}</td>
-                  <td data-label="API Key">
-                    <span className="masked-key">{provider.hasApiKey ? "******** 已配置" : "未配置"}</span>
-                  </td>
-                  <td data-label="状态">
-                    <span className={provider.isActive ? "status on" : "status off"}>
-                      {provider.isActive ? "启用" : "禁用"}
-                    </span>
-                  </td>
-                  <td data-label="默认">
-                    <span className={provider.isDefault ? "status on" : "status off"}>
-                      {provider.isDefault ? "是" : "否"}
-                    </span>
-                  </td>
-                  <td className="actions" data-label="操作">
-                    <button onClick={() => setEditing(provider)} type="button">
-                      编辑
-                    </button>
-                    <button
-                      disabled={!provider.isActive || provider.isDefault || busyId === provider.id}
-                      onClick={() =>
-                        runRowAction(provider, async () => {
-                          await api.setDefaultModelProvider(provider.id);
-                        })
-                      }
-                      type="button"
-                    >
-                      设为默认
-                    </button>
-                    <button
-                      disabled={provider.isDefault || busyId === provider.id}
-                      onClick={() =>
-                        runRowAction(provider, async () => {
-                          if (provider.isActive) {
-                            await api.disableModelProvider(provider.id);
-                          } else {
-                            await api.enableModelProvider(provider.id);
-                          }
-                        })
-                      }
-                      type="button"
-                    >
-                      {provider.isActive ? "禁用" : "启用"}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : null}
+          </Button>
+        }
+        title="模型提供方"
+      />
 
-      {createOpen ? (
-        <ProviderDialog
-          title="新增 Provider"
-          onClose={() => setCreateOpen(false)}
-          onSubmit={async (payload) => {
-            await api.createModelProvider({
-              ...payload,
-              apiKey: payload.apiKey ?? ""
-            });
-            setCreateOpen(false);
-            await load();
-          }}
-        />
+      {error ? (
+        <Alert className="page-actions" title={error} showIcon type="error" />
       ) : null}
-      {editing ? (
-        <ProviderDialog
-          title="编辑 Provider"
-          provider={editing}
-          onClose={() => setEditing(null)}
-          onSubmit={async (payload) => {
+      {loading || items.length > 0 ? (
+        <Table
+          className="admin-table"
+          columns={columns}
+          dataSource={items}
+          loading={loading}
+          pagination={false}
+          rowKey="id"
+          scroll={{ x: 1250 }}
+        />
+      ) : (
+        <Empty
+          description="暂无模型提供方"
+          image={Empty.PRESENTED_IMAGE_SIMPLE}
+        >
+          <Button onClick={() => setCreateOpen(true)} type="primary">
+            新增 Provider
+          </Button>
+        </Empty>
+      )}
+
+      <ProviderDialog
+        key={editing?.id ?? "create"}
+        onClose={() => {
+          setCreateOpen(false);
+          setEditing(null);
+        }}
+        onSubmit={async (payload) => {
+          if (editing) {
             const updatePayload: Partial<ModelProviderPayload> = {
               name: payload.name,
               type: payload.type,
               baseUrl: payload.baseUrl,
               defaultModel: payload.defaultModel,
-              isActive: payload.isActive
+              isActive: payload.isActive,
             };
             if (payload.apiKey?.trim()) {
               updatePayload.apiKey = payload.apiKey.trim();
             }
             await api.updateModelProvider(editing.id, updatePayload);
-            setEditing(null);
-            await load();
-          }}
-        />
-      ) : null}
+          } else {
+            await api.createModelProvider({
+              ...payload,
+              apiKey: payload.apiKey ?? "",
+            });
+          }
+          setCreateOpen(false);
+          setEditing(null);
+          await load();
+        }}
+        open={createOpen || Boolean(editing)}
+        provider={editing ?? undefined}
+      />
     </AuthShell>
   );
 }
 
 function ProviderDialog({
-  title,
+  open,
+  title = "新增 Provider",
   provider,
   onClose,
-  onSubmit
+  onSubmit,
 }: {
-  title: string;
+  open: boolean;
+  title?: string;
   provider?: ModelProvider;
   onClose: () => void;
   onSubmit: (payload: DialogPayload) => Promise<void>;
@@ -198,23 +238,34 @@ function ProviderDialog({
   const [name, setName] = useState(provider?.name ?? "");
   const [baseUrl, setBaseUrl] = useState(provider?.baseUrl ?? "");
   const [apiKey, setApiKey] = useState("");
-  const [defaultModel, setDefaultModel] = useState(provider?.defaultModel ?? "");
+  const [defaultModel, setDefaultModel] = useState(
+    provider?.defaultModel ?? "",
+  );
   const [isActive, setIsActive] = useState(provider?.isActive ?? true);
   const [error, setError] = useState("");
-  const [testStatus, setTestStatus] = useState(provider ? "未测试" : "未测试");
+  const [testStatus, setTestStatus] = useState("未测试");
   const [testing, setTesting] = useState(false);
+  const [saving, setSaving] = useState(false);
 
-  const canUseSavedKey = Boolean(provider?.id && provider.hasApiKey && !apiKey.trim());
+  const canUseSavedKey = Boolean(
+    provider?.id && provider.hasApiKey && !apiKey.trim(),
+  );
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function submit() {
     setError("");
-    const validationError = validateForm({ name, baseUrl, apiKey, defaultModel, editing: Boolean(provider) });
+    const validationError = validateForm({
+      name,
+      baseUrl,
+      apiKey,
+      defaultModel,
+      editing: Boolean(provider),
+    });
     if (validationError) {
       setError(validationError);
       return;
     }
 
+    setSaving(true);
     try {
       await onSubmit({
         name: name.trim(),
@@ -222,26 +273,30 @@ function ProviderDialog({
         baseUrl: baseUrl.trim(),
         apiKey: apiKey.trim() || undefined,
         defaultModel: defaultModel.trim(),
-        isActive
+        isActive,
       });
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "保存失败，请重试");
+    } finally {
+      setSaving(false);
     }
   }
 
   async function testConnection() {
     setError("");
-    setTestStatus("测试中...");
-    setTesting(true);
-
-    const validationError = validateConnection({ baseUrl, apiKey, defaultModel, canUseSavedKey });
+    const validationError = validateConnection({
+      baseUrl,
+      apiKey,
+      defaultModel,
+      canUseSavedKey,
+    });
     if (validationError) {
-      setTestStatus("未测试");
-      setTesting(false);
       setError(validationError);
       return;
     }
 
+    setTesting(true);
+    setTestStatus("测试中...");
     try {
       const result = await api.testModelProviderConnection(
         canUseSavedKey
@@ -249,78 +304,102 @@ function ProviderDialog({
           : {
               baseUrl: baseUrl.trim(),
               apiKey: apiKey.trim(),
-              defaultModel: defaultModel.trim()
-            }
+              defaultModel: defaultModel.trim(),
+            },
       );
-      setTestStatus(result.ok ? "测试成功" : `测试失败：${result.error ?? "请检查配置"}`);
+      setTestStatus(
+        result.ok ? "测试成功" : `测试失败：${result.error ?? "请检查配置"}`,
+      );
     } catch (caught) {
-      setTestStatus(caught instanceof Error ? `测试失败：${caught.message}` : "测试连接失败，请稍后重试");
+      setTestStatus(
+        caught instanceof Error
+          ? `测试失败：${caught.message}`
+          : "测试连接失败，请稍后重试",
+      );
     } finally {
       setTesting(false);
     }
   }
 
   return (
-    <div className="modal-backdrop">
-      <form className="modal provider-modal" onSubmit={submit}>
-        <h3>{title}</h3>
-        <label>
-          名称
-          <input value={name} onChange={(event) => setName(event.target.value)} />
-        </label>
-        <label>
-          类型
-          <select value="OPENAI_COMPATIBLE" disabled>
-            <option value="OPENAI_COMPATIBLE">{providerTypeLabel}</option>
-          </select>
-        </label>
-        <label>
-          Base URL
-          <input
-            value={baseUrl}
+    <Modal
+      cancelText="取消"
+      confirmLoading={saving}
+      okText="保存"
+      onCancel={onClose}
+      onOk={() => void submit()}
+      open={open}
+      title={provider ? "编辑 Provider" : title}
+      width={560}
+    >
+      <Form layout="vertical" requiredMark={false}>
+        <Form.Item label="名称">
+          <Input
+            aria-label="名称"
+            onChange={(event) => setName(event.target.value)}
+            value={name}
+          />
+        </Form.Item>
+        <Form.Item label="类型">
+          <Input aria-label="类型" disabled value={providerTypeLabel} />
+        </Form.Item>
+        <Form.Item label="Base URL">
+          <Input
+            aria-label="Base URL"
             onChange={(event) => setBaseUrl(event.target.value)}
             placeholder="https://api.example.com/v1"
+            value={baseUrl}
           />
-        </label>
-        <label>
-          API Key
-          <input
+        </Form.Item>
+        <Form.Item label="API Key">
+          <Input.Password
+            aria-label="API Key"
             autoComplete="new-password"
-            value={apiKey}
             onChange={(event) => setApiKey(event.target.value)}
-            placeholder={provider?.hasApiKey ? "******** 已配置 / 输入新 Key" : "输入 API Key"}
-            type="password"
+            placeholder={
+              provider?.hasApiKey ? "已配置，输入新 Key 后替换" : "输入 API Key"
+            }
+            value={apiKey}
           />
-        </label>
-        <label>
-          默认模型
-          <input
-            value={defaultModel}
+        </Form.Item>
+        <Form.Item label="默认模型">
+          <Input
+            aria-label="默认模型"
             onChange={(event) => setDefaultModel(event.target.value)}
             placeholder="gpt-4.1-mini"
+            value={defaultModel}
           />
-        </label>
-        <label className="check-row">
-          <input checked={isActive} onChange={(event) => setIsActive(event.target.checked)} type="checkbox" />
-          启用 Provider
-        </label>
-        <div className="connection-row">
-          <button disabled={testing} onClick={testConnection} type="button">
+        </Form.Item>
+        <Form.Item label="Provider 状态">
+          <Switch
+            aria-label="Provider 状态"
+            checked={isActive}
+            checkedChildren="启用"
+            onChange={setIsActive}
+            unCheckedChildren="禁用"
+          />
+        </Form.Item>
+        <Space align="center" wrap>
+          <Button loading={testing} onClick={() => void testConnection()}>
             测试连接
-          </button>
-          <span className={testStatus.startsWith("测试失败") ? "connection-result error-text" : "connection-result"}>
+          </Button>
+          <Tag
+            color={
+              testStatus.startsWith("测试失败")
+                ? "red"
+                : testStatus === "测试成功"
+                  ? "green"
+                  : "default"
+            }
+          >
             {testStatus}
-          </span>
-        </div>
-        {error ? <p className="error-text">{error}</p> : null}
-        <div className="modal-actions">
-          <button type="button" onClick={onClose}>
-            取消
-          </button>
-          <button type="submit">保存</button>
-        </div>
-      </form>
-    </div>
+          </Tag>
+        </Space>
+      </Form>
+      {error ? (
+        <Alert style={{ marginTop: 16 }} title={error} showIcon type="error" />
+      ) : null}
+    </Modal>
   );
 }
 
@@ -329,7 +408,7 @@ function validateForm({
   baseUrl,
   apiKey,
   defaultModel,
-  editing
+  editing,
 }: {
   name: string;
   baseUrl: string;
@@ -357,7 +436,7 @@ function validateConnection({
   baseUrl,
   apiKey,
   defaultModel,
-  canUseSavedKey
+  canUseSavedKey,
 }: {
   baseUrl: string;
   apiKey: string;
@@ -380,7 +459,9 @@ function validateConnection({
 function validateHttpUrl(value: string) {
   try {
     const parsed = new URL(value.trim());
-    return parsed.protocol === "http:" || parsed.protocol === "https:" ? "" : "请输入合法的 HTTP/HTTPS Base URL";
+    return parsed.protocol === "http:" || parsed.protocol === "https:"
+      ? ""
+      : "请输入合法的 HTTP/HTTPS Base URL";
   } catch {
     return "请输入合法的 HTTP/HTTPS Base URL";
   }

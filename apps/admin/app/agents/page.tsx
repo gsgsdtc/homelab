@@ -10,9 +10,28 @@ import {
   type AgentStatus,
   type PublicUser,
 } from "@homelab/views";
-import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  Alert,
+  Button,
+  Descriptions,
+  Divider,
+  Empty,
+  Form,
+  Input,
+  Modal,
+  Space,
+  Spin,
+  Table,
+  Tag,
+  Typography,
+  type TableColumnsType,
+} from "antd";
 import { AuthShell } from "../components/auth-shell";
+import { PageHeading } from "../components/page-heading";
 import { api } from "../lib/api";
+
+const { TextArea } = Input;
 
 const statusText: Record<AgentStatus, string> = {
   initializing: "初始化中",
@@ -85,6 +104,9 @@ export default function AgentsPage() {
       const retried = await api.retryAgentInitialization(agent.id);
       setAgents((current) =>
         current.map((item) => (item.id === retried.id ? retried : item)),
+      );
+      setSelectedDetail((current) =>
+        current?.id === retried.id ? { ...current, ...retried } : current,
       );
       setSelectedId(retried.id);
     } catch {
@@ -182,174 +204,186 @@ export default function AgentsPage() {
     void loadAgentDetail(selectedId);
   }, [selectedId]);
 
+  const columns: TableColumnsType<Agent> = [
+    { dataIndex: "name", key: "name", title: "名称" },
+    {
+      dataIndex: "status",
+      key: "status",
+      title: "状态",
+      width: 120,
+      render: (status: AgentStatus) => <StatusBadge status={status} />,
+    },
+    {
+      dataIndex: "workspaceName",
+      key: "workspaceName",
+      title: "Workspace",
+      render: (workspaceName: string | null) => (
+        <Typography.Text className="agent-workspace" code>
+          {workspaceName || "-"}
+        </Typography.Text>
+      ),
+    },
+    {
+      dataIndex: "gitStatus",
+      key: "gitStatus",
+      title: "Git",
+      width: 150,
+      render: formatGitStatus,
+    },
+    {
+      key: "actions",
+      title: "操作",
+      width: 168,
+      render: (_, agent) => (
+        <Space className="table-actions" size={0} wrap>
+          <Button onClick={() => setSelectedId(agent.id)} type="link">
+            详情
+          </Button>
+          <Button disabled type="link">
+            运行
+          </Button>
+          {agent.status === "init_failed" ? (
+            <Button
+              disabled={busyId === agent.id}
+              loading={busyId === agent.id}
+              onClick={() => void retryInitialization(agent)}
+              type="link"
+            >
+              重试初始化
+            </Button>
+          ) : null}
+        </Space>
+      ),
+    },
+  ];
+
   return (
     <AuthShell>
-      <section className="page-header">
-        <div>
-          <p className="eyebrow">Agents</p>
-          <h2>Agent 管理</h2>
-        </div>
-        <button onClick={() => setCreateOpen(true)} type="button">
-          新增 Agent
-        </button>
-      </section>
+      <PageHeading
+        description="查看 Agent 的工作区、初始化状态和系统提示词。"
+        extra={
+          <Button onClick={() => setCreateOpen(true)} type="primary">
+            新增 Agent
+          </Button>
+        }
+        title="Agent 管理"
+      />
 
-      {error ? <div className="notice error">{error}</div> : null}
-      {loading ? <div className="notice">加载中...</div> : null}
-
-      {!loading && agents.length === 0 ? (
-        <div className="empty-state">暂无 Agent</div>
+      {error ? (
+        <Alert className="page-actions" title={error} showIcon type="error" />
       ) : null}
-      {!loading && agents.length > 0 ? (
-        <div className="agents-layout">
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>名称</th>
-                  <th>状态</th>
-                  <th>Workspace</th>
-                  <th>Git</th>
-                  <th>操作</th>
-                </tr>
-              </thead>
-              <tbody>
-                {agents.map((agent) => (
-                  <tr key={agent.id}>
-                    <td data-label="名称">{agent.name}</td>
-                    <td data-label="状态">
-                      <StatusBadge status={agent.status} />
-                    </td>
-                    <td data-label="Workspace">
-                      <code className="inline-code">
-                        {agent.workspaceName || "-"}
-                      </code>
-                    </td>
-                    <td data-label="Git">{formatGitStatus(agent.gitStatus)}</td>
-                    <td className="actions" data-label="操作">
-                      <button
-                        onClick={() => setSelectedId(agent.id)}
-                        type="button"
-                      >
-                        详情
-                      </button>
-                      <button disabled={agent.status !== "ready"} type="button">
-                        运行
-                      </button>
-                      {agent.status === "ready" ? (
-                        <a
-                          className="button-link secondary"
-                          href={`/agents/${agent.id}/chat`}
-                        >
-                          聊天
-                        </a>
-                      ) : null}
-                      {agent.status === "init_failed" ? (
-                        <button
-                          disabled={busyId === agent.id}
-                          onClick={() => retryInitialization(agent)}
-                          type="button"
-                        >
-                          {busyId === agent.id ? "重试中" : "重试初始化"}
-                        </button>
-                      ) : null}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+
+      {loading || agents.length > 0 ? (
+        <div className="agents-workspace">
+          <Table
+            className="admin-table"
+            columns={columns}
+            dataSource={agents}
+            loading={loading}
+            onRow={(agent) => ({
+              onClick: () => setSelectedId(agent.id),
+              style: { cursor: "pointer" },
+            })}
+            pagination={false}
+            rowClassName={(agent) =>
+              agent.id === selectedId ? "ant-table-row-selected" : ""
+            }
+            rowKey="id"
+            scroll={{ x: 760 }}
+          />
 
           {selected ? (
-            <section className="detail-panel" aria-label="Agent 详情">
-              <div className="detail-title">
-                <div>
-                  <p className="eyebrow">Agent Detail</p>
-                  <h3>{selected.name}</h3>
-                </div>
-                <StatusBadge status={selected.status} />
-              </div>
-              <dl className="detail-list">
-                <div>
-                  <dt>ID</dt>
-                  <dd>{selected.id}</dd>
-                </div>
-                <div>
-                  <dt>状态</dt>
-                  <dd>{formatStatus(selected.status)}</dd>
-                </div>
-                <div>
-                  <dt>Workspace 名称</dt>
-                  <dd>{selected.workspaceName || "-"}</dd>
-                </div>
-                <div>
-                  <dt>Workspace 路径</dt>
-                  <dd>{selected.workspacePath || "-"}</dd>
-                </div>
-                <div>
-                  <dt>Git 状态</dt>
-                  <dd>{formatGitStatus(selected.gitStatus)}</dd>
-                </div>
-                <div>
-                  <dt>失败原因</dt>
-                  <dd>{selected.initError?.message || "-"}</dd>
-                </div>
-              </dl>
-              <div className="detail-actions">
-                <button disabled={selected.status !== "ready"} type="button">
-                  运行
-                </button>
-                {selected.status === "ready" ? (
-                  <a
-                    className="button-link"
-                    href={`/agents/${selected.id}/chat`}
-                  >
-                    开始聊天
-                  </a>
-                ) : null}
-                {selected.status === "init_failed" ? (
-                  <button
-                    disabled={busyId === selected.id}
-                    onClick={() => retryInitialization(selected)}
-                    type="button"
-                  >
-                    {busyId === selected.id ? "重试中" : "重试初始化"}
-                  </button>
-                ) : null}
-              </div>
-              <AgentSoulPanel
-                agent={selected}
-                canEdit={canEditSoul}
-                detailLoading={detailLoading}
-                draft={soulDraft}
-                error={soulError}
-                message={soulMessage}
-                onCancel={() => {
-                  setSoulDraft(savedSoul);
-                  setSoulError("");
-                  setSoulMessage("");
-                }}
-                onChange={setSoulDraft}
-                onRetry={() => void loadAgentDetail(selected.id)}
-                onSave={() => void saveSoul(selected)}
-                saved={savedSoul}
-                saving={savingSoul}
-              />
-            </section>
+            <aside aria-label="Agent 详情" className="agent-detail">
+              <Space
+                align="start"
+                orientation="vertical"
+                size={16}
+                style={{ width: "100%" }}
+              >
+                <Space
+                  align="start"
+                  style={{ justifyContent: "space-between", width: "100%" }}
+                >
+                  <div>
+                    <Typography.Text type="secondary">
+                      AGENT DETAIL
+                    </Typography.Text>
+                    <Typography.Title level={4}>
+                      {selected.name}
+                    </Typography.Title>
+                  </div>
+                  <StatusBadge status={selected.status} />
+                </Space>
+                <Descriptions column={1} size="small">
+                  <Descriptions.Item label="ID">
+                    {selected.id}
+                  </Descriptions.Item>
+                  <Descriptions.Item label="状态">
+                    {formatStatus(selected.status)}
+                  </Descriptions.Item>
+                  <Descriptions.Item label="Workspace 名称">
+                    {selected.workspaceName || "-"}
+                  </Descriptions.Item>
+                  <Descriptions.Item label="Workspace 路径">
+                    {selected.workspacePath || "-"}
+                  </Descriptions.Item>
+                  <Descriptions.Item label="Git 状态">
+                    {formatGitStatus(selected.gitStatus)}
+                  </Descriptions.Item>
+                  <Descriptions.Item label="失败原因">
+                    {selected.initError?.message || "-"}
+                  </Descriptions.Item>
+                </Descriptions>
+                <Space wrap>
+                  <Button disabled type="primary">
+                    运行
+                  </Button>
+                  {selected.status === "init_failed" ? (
+                    <Button
+                      disabled={busyId === selected.id}
+                      loading={busyId === selected.id}
+                      onClick={() => void retryInitialization(selected)}
+                    >
+                      重试初始化
+                    </Button>
+                  ) : null}
+                </Space>
+                <Divider style={{ margin: 0 }} />
+                <AgentSoulPanel
+                  agent={selected}
+                  canEdit={canEditSoul}
+                  detailLoading={detailLoading}
+                  draft={soulDraft}
+                  error={soulError}
+                  message={soulMessage}
+                  onCancel={() => {
+                    setSoulDraft(savedSoul);
+                    setSoulError("");
+                    setSoulMessage("");
+                  }}
+                  onChange={setSoulDraft}
+                  onRetry={() => void loadAgentDetail(selected.id)}
+                  onSave={() => void saveSoul(selected)}
+                  saved={savedSoul}
+                  saving={savingSoul}
+                />
+              </Space>
+            </aside>
           ) : null}
         </div>
-      ) : null}
+      ) : (
+        <Empty description="暂无 Agent" />
+      )}
 
-      {createOpen ? (
-        <AgentDialog
-          onClose={() => setCreateOpen(false)}
-          onSubmit={async (payload) => {
-            const created = await api.createAgent(payload);
-            setCreateOpen(false);
-            await load(created.id);
-          }}
-        />
-      ) : null}
+      <AgentDialog
+        onClose={() => setCreateOpen(false)}
+        onSubmit={async (payload) => {
+          const created = await api.createAgent(payload);
+          setCreateOpen(false);
+          await load(created.id);
+        }}
+        open={createOpen}
+      />
     </AuthShell>
   );
 }
@@ -403,79 +437,110 @@ function AgentSoulPanel({
       : null;
 
   return (
-    <section className="soul-panel" aria-label="Soul 系统提示词">
-      <div className="soul-header">
+    <section aria-label="Soul 系统提示词" style={{ width: "100%" }}>
+      <Space
+        align="start"
+        style={{ justifyContent: "space-between", width: "100%" }}
+      >
         <div>
-          <p className="eyebrow">Soul</p>
-          <h4>系统提示词</h4>
+          <Typography.Text type="secondary">SOUL</Typography.Text>
+          <Typography.Title level={5}>系统提示词</Typography.Title>
         </div>
-        <span className={`status ${soulStatusClass(fileStatus)}`}>
+        <Tag color={soulStatusColor(fileStatus)}>
           {formatSoulStatus(fileStatus, detailLoading, saving)}
-        </span>
-      </div>
-      <div className="soul-meta">
-        <span>文件名</span>
-        <code className="inline-code">soul.md</code>
-      </div>
+        </Tag>
+      </Space>
+      <Typography.Paragraph type="secondary">
+        文件名 <Typography.Text code>soul.md</Typography.Text>
+      </Typography.Paragraph>
       {notice ? (
-        <div
-          className={`notice compact ${fileStatus === "error" ? "error" : ""}`}
-        >
-          {notice}
-        </div>
-      ) : null}
-      {error ? <div className="notice compact error">{error}</div> : null}
-      {draftValidationError ? (
-        <div className="notice compact error">{draftValidationError}</div>
-      ) : null}
-      {message ? <div className="notice compact success">{message}</div> : null}
-      <label>
-        内容
-        <textarea
-          aria-label="Soul 内容"
-          disabled={editorDisabled}
-          onChange={(event) => onChange(event.target.value)}
-          placeholder={fileStatus === "error" ? "读取失败后请重试" : ""}
-          rows={12}
-          value={draft}
+        <Alert
+          className="page-actions"
+          title={notice}
+          showIcon
+          type={fileStatus === "error" ? "error" : "info"}
         />
-      </label>
-      <div className="detail-actions">
+      ) : null}
+      {error ? (
+        <Alert className="page-actions" title={error} showIcon type="error" />
+      ) : null}
+      {draftValidationError ? (
+        <Alert
+          className="page-actions"
+          title={draftValidationError}
+          showIcon
+          type="error"
+        />
+      ) : null}
+      {message ? (
+        <Alert
+          className="page-actions"
+          title={message}
+          showIcon
+          type="success"
+        />
+      ) : null}
+      <Form layout="vertical" requiredMark={false}>
+        <Form.Item label="内容">
+          <TextArea
+            aria-label="Soul 内容"
+            className="soul-textarea"
+            disabled={editorDisabled}
+            onChange={(event) => onChange(event.target.value)}
+            placeholder={fileStatus === "error" ? "读取失败后请重试" : ""}
+            rows={10}
+            value={draft}
+          />
+        </Form.Item>
+      </Form>
+      <Space wrap>
         {fileStatus === "error" ? (
-          <button disabled={detailLoading} onClick={onRetry} type="button">
-            {detailLoading ? "重试中" : "重试读取"}
-          </button>
+          <Button
+            disabled={detailLoading}
+            loading={detailLoading}
+            onClick={onRetry}
+          >
+            重试读取
+          </Button>
         ) : null}
-        <button
-          className="ghost-button inline-ghost"
-          disabled={cancelDisabled}
-          onClick={onCancel}
-          type="button"
-        >
+        <Button disabled={cancelDisabled} onClick={onCancel}>
           取消修改
-        </button>
-        <button disabled={saveDisabled} onClick={onSave} type="button">
-          {saving ? "保存中" : "保存"}
-        </button>
-      </div>
+        </Button>
+        <Button
+          disabled={saveDisabled}
+          loading={saving}
+          onClick={onSave}
+          type="primary"
+        >
+          保存
+        </Button>
+      </Space>
     </section>
   );
 }
 
 function StatusBadge({ status }: { status: AgentStatus }) {
-  const className =
-    status === "ready"
-      ? "status on"
-      : status === "init_failed"
-        ? "status danger-status"
-        : "status off";
-  return <span className={className}>{formatStatus(status)}</span>;
+  return (
+    <Tag
+      color={
+        status === "ready"
+          ? "green"
+          : status === "init_failed"
+            ? "red"
+            : "default"
+      }
+    >
+      {formatStatus(status)}
+    </Tag>
+  );
 }
 
 function AgentDialog({
+  open,
   onClose,
   onSubmit,
 }: {
+  open: boolean;
   onClose: () => void;
   onSubmit: (payload: {
     name: string;
@@ -491,14 +556,15 @@ function AgentDialog({
   const [modelSecretRef, setModelSecretRef] = useState("");
   const [soul, setSoul] = useState("");
   const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function submit() {
     setError("");
     if (name.trim().length < 2) {
       setError("名称至少 2 位");
       return;
     }
+    setSaving(true);
     try {
       await onSubmit({
         name: name.trim(),
@@ -509,59 +575,63 @@ function AgentDialog({
       });
     } catch {
       setError("创建失败，请重试");
+    } finally {
+      setSaving(false);
     }
   }
 
   return (
-    <div className="modal-backdrop">
-      <form className="modal wide-modal" onSubmit={submit}>
-        <h3>新增 Agent</h3>
-        <label>
-          名称
-          <input
-            value={name}
+    <Modal
+      cancelText="取消"
+      confirmLoading={saving}
+      okText="创建"
+      onCancel={onClose}
+      onOk={() => void submit()}
+      open={open}
+      title="新增 Agent"
+      width={560}
+    >
+      <Form layout="vertical" requiredMark={false}>
+        <Form.Item label="名称">
+          <Input
+            aria-label="名称"
             onChange={(event) => setName(event.target.value)}
+            value={name}
           />
-        </label>
-        <label>
-          标识
-          <input
-            value={slug}
+        </Form.Item>
+        <Form.Item label="标识">
+          <Input
+            aria-label="标识"
             onChange={(event) => setSlug(event.target.value)}
             placeholder="可选"
+            value={slug}
           />
-        </label>
-        <label>
-          模型提供方
-          <input
-            value={modelProvider}
+        </Form.Item>
+        <Form.Item label="模型提供方">
+          <Input
+            aria-label="模型提供方"
             onChange={(event) => setModelProvider(event.target.value)}
+            value={modelProvider}
           />
-        </label>
-        <label>
-          Secret 引用
-          <input
-            value={modelSecretRef}
+        </Form.Item>
+        <Form.Item label="Secret 引用">
+          <Input
+            aria-label="Secret 引用"
             onChange={(event) => setModelSecretRef(event.target.value)}
+            value={modelSecretRef}
           />
-        </label>
-        <label>
-          Soul
-          <textarea
-            value={soul}
+        </Form.Item>
+        <Form.Item label="Soul">
+          <TextArea
+            aria-label="Soul"
             onChange={(event) => setSoul(event.target.value)}
             rows={6}
+            value={soul}
           />
-        </label>
-        {error ? <p className="error-text">{error}</p> : null}
-        <div className="modal-actions">
-          <button type="button" onClick={onClose}>
-            取消
-          </button>
-          <button type="submit">创建</button>
-        </div>
-      </form>
-    </div>
+        </Form.Item>
+      </Form>
+      {error ? <Alert title={error} showIcon type="error" /> : null}
+    </Modal>
   );
 }
 
@@ -593,12 +663,12 @@ function formatSoulStatus(
   return "已加载";
 }
 
-function soulStatusClass(status: AgentSoulFileStatus) {
+function soulStatusColor(status: AgentSoulFileStatus) {
   if (status === "error") {
-    return "danger-status";
+    return "red";
   }
   if (status === "missing") {
-    return "off";
+    return "default";
   }
-  return "on";
+  return "green";
 }
